@@ -64,14 +64,19 @@ def local_zone(name=None):
 
 
 NUM = r"(\d{1,3}(?:[.,]\d{3})+(?!\d)|\d+)(?:[.,](\d{1,2})(?!\d))?"
-MIL = r"\s?(?:mil|k|lucas?)\b"
+MIL = r"\s?(?:mil|milo|k|lks|lu[ck]a?s?|luquitas?|millon(?:es)?|palos?)\b"
 PRICE_RE = re.compile(r"\$?\s?" + NUM + "(" + MIL + ")?", re.I)
+
+
+def scale(word):
+    word = (word or "").strip().lower()
+    return 1 if not word or word.startswith("peso") else 1000000 if word.startswith(("millon", "palo")) else 1000
 
 
 def number(m, i=1):
     """45.000 · 45,000 · 45000 · 1.250.000,50 · 45 mil · 45k -> float"""
     value = float(re.sub(r"[.,]", "", m.group(i)) + "." + (m.group(i + 1) or "0"))
-    return value * 1000 if m.group(i + 2) else value
+    return value * scale(m.group(i + 2))
 
 
 def plain(text):
@@ -190,6 +195,11 @@ ES_DAYS = {"lunes": "monday", "martes": "tuesday", "miercoles": "wednesday", "ju
 def to_english(spec):
     """'lunes a viernes de 18 a 21, sábados de 9 a 13' -> lo que entiende parse_free."""
     s = "".join(c for c in unicodedata.normalize("NFD", (spec or "").lower()) if unicodedata.category(c) != "Mn")
+    s = re.sub(r"(\d{1,2}(?::\d{2})?)\s*(?:hs?|horas)?\.?\s*de la (?:tarde|noche)\b", r"\1pm", s)
+    s = re.sub(r"(\d{1,2}(?::\d{2})?)\s*(?:hs?|horas)?\.?\s*de la manana\b", r"\1am", s)
+    s = re.sub(r"\bentre las (\d{1,2}(?::\d{2})?)\s*(?:hs?)?\s*y las (\d)", r"\1-\2", s)
+    s = re.sub(r"\b(?:hasta|antes de) las (\d)", r"9-\1", s) if not re.search(r"\d\s*(?:hs?)?\s*hasta", s) else s
+    s = re.sub(r"\btodo el dia\b|\b(?:a )?cualquier hora\b", "all day", s)
     s = re.sub(r"\bdias? (?:de semana|habiles)\b|\bentre semana\b|\ben la semana\b", "weekdays", s)
     s = re.sub(r"\b(?:los )?fin(?:es)? de semana\b|\bfindes?\b", "weekends", s)
     s = re.sub(r"\btodos los dias\b|\bcualquier dia\b", "every day", s)
@@ -211,7 +221,7 @@ def parse_free(spec):
     out = {}
     if not spec:
         return out
-    carry = []
+    carry, last = [], []
     for part in re.split(r"[;,\n]|\band\b|\bor\b|\bplus\b", to_english(spec)):
         part = part.strip().lower()
         if not part:
@@ -230,7 +240,8 @@ def parse_free(spec):
                 if re.search(r"\b" + word + r"\b", part):
                     window = rng
                     break
-        days = days_in(part[:cut] if (m or after) else part)
+        end = m.end() if m else after.end() if after else cut
+        days = (days_in(part[:cut]) or days_in(part[end:])) if (m or after) else days_in(part)
         if window is None:
             carry += days
             continue

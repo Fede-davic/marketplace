@@ -75,14 +75,19 @@ class Problem(Exception):
 # ---------------------------------------------------------------- money and rounding
 
 NUM = r"(\d{1,3}(?:[.,]\d{3})+(?!\d)|\d+)(?:[.,](\d{1,2})(?!\d))?"
-MIL = r"\s?(?:mil|k|lucas?)\b"
+MIL = r"\s?(?:mil|milo|k|lks|lu[ck]a?s?|luquitas?|millon(?:es)?|palos?)\b"
 PRICE_RE = re.compile(r"\$?\s?" + NUM + "(" + MIL + ")?", re.I)
+
+
+def scale(word):
+    word = (word or "").strip().lower()
+    return 1 if not word or word.startswith("peso") else 1000000 if word.startswith(("millon", "palo")) else 1000
 
 
 def number(m, i=1):
     """45.000 · 45,000 · 45000 · 1.250.000,50 · 45 mil · 45k -> float"""
     value = float(re.sub(r"[.,]", "", m.group(i)) + "." + (m.group(i + 1) or "0"))
-    return value * 1000 if m.group(i + 2) else value
+    return value * scale(m.group(i + 2))
 
 
 def plain(text):
@@ -95,6 +100,8 @@ def money(text):
         return None
     if isinstance(text, (int, float)):
         return float(text)
+    if re.search(r"\b(?:usd|us\$|u\$s|u\$d)|\bdolar", plain(str(text))):
+        return None  # el dólar no se adivina
     m = PRICE_RE.search(str(text))
     return number(m) if m else None
 
@@ -330,6 +337,11 @@ ES_DAYS = {"lunes": "monday", "martes": "tuesday", "miercoles": "wednesday", "ju
 def to_english(spec):
     """'lunes a viernes de 18 a 21, sábados de 9 a 13' -> lo que entiende parse_free."""
     s = "".join(c for c in unicodedata.normalize("NFD", (spec or "").lower()) if unicodedata.category(c) != "Mn")
+    s = re.sub(r"(\d{1,2}(?::\d{2})?)\s*(?:hs?|horas)?\.?\s*de la (?:tarde|noche)\b", r"\1pm", s)
+    s = re.sub(r"(\d{1,2}(?::\d{2})?)\s*(?:hs?|horas)?\.?\s*de la manana\b", r"\1am", s)
+    s = re.sub(r"\bentre las (\d{1,2}(?::\d{2})?)\s*(?:hs?)?\s*y las (\d)", r"\1-\2", s)
+    s = re.sub(r"\b(?:hasta|antes de) las (\d)", r"9-\1", s) if not re.search(r"\d\s*(?:hs?)?\s*hasta", s) else s
+    s = re.sub(r"\btodo el dia\b|\b(?:a )?cualquier hora\b", "all day", s)
     s = re.sub(r"\bdias? (?:de semana|habiles)\b|\bentre semana\b|\ben la semana\b", "weekdays", s)
     s = re.sub(r"\b(?:los )?fin(?:es)? de semana\b|\bfindes?\b", "weekends", s)
     s = re.sub(r"\btodos los dias\b|\bcualquier dia\b", "every day", s)
@@ -351,7 +363,7 @@ def parse_free(spec):
     out = {}
     if not spec:
         return out
-    carry = []
+    carry, last = [], []
     for part in re.split(r"[;,\n]|\band\b|\bor\b|\bplus\b", to_english(spec)):
         part = part.strip().lower()
         if not part:
@@ -370,14 +382,15 @@ def parse_free(spec):
                 if re.search(r"\b" + word + r"\b", part):
                     window = rng
                     break
-        days = days_in(part[:cut] if (m or after) else part)
+        end = m.end() if m else after.end() if after else cut
+        days = (days_in(part[:cut]) or days_in(part[end:])) if (m or after) else days_in(part)
         if window is None:
             carry += days
             continue
         days = carry + days
         carry = []
-        if not days:
-            days = list(range(7))
+        days = days or last or list(range(7))
+        last = days
         for d in days:
             if window not in out.setdefault(d, []):
                 out[d].append(window)
@@ -501,7 +514,7 @@ def read_seller():
     seller["_set"] = set()
     if not SELLER.exists():
         return seller
-    for line in SELLER.read_text(encoding="utf-8").splitlines():
+    for line in SELLER.read_text(encoding="utf-8-sig").splitlines():
         m = re.match(r"\s*[-*]\s*\**([^:*]+?)\**\s*:\s*(.+?)\s*$", line)
         if not m:
             continue
@@ -516,7 +529,7 @@ def set_rule(name, value):
     key = key_for(name)
     label = LABELS.get(key, name.strip().capitalize()) if key else name.strip().capitalize()
     HOME.mkdir(parents=True, exist_ok=True)
-    lines = SELLER.read_text(encoding="utf-8").splitlines() if SELLER.exists() else [
+    lines = SELLER.read_text(encoding="utf-8-sig").splitlines() if SELLER.exists() else [
         "# Mis reglas de Marketplace", "", "Claude negocia con estas reglas. Podés cambiar cualquier línea cuando quieras.", ""]
     done = False
     for i, line in enumerate(lines):
@@ -588,7 +601,7 @@ def read_items():
     if not ITEMS.exists():
         return []
     rows, cols = [], None
-    for line in ITEMS.read_text(encoding="utf-8").splitlines():
+    for line in ITEMS.read_text(encoding="utf-8-sig").splitlines():
         s = line.strip()
         if not s.startswith("|"):
             continue
@@ -618,7 +631,7 @@ def write_items(rows):
     before, after = [], []
     if ITEMS.exists():
         seen_table = False
-        for line in ITEMS.read_text(encoding="utf-8").splitlines():
+        for line in ITEMS.read_text(encoding="utf-8-sig").splitlines():
             if line.strip().startswith("|"):
                 seen_table = True
             elif not seen_table:
@@ -688,7 +701,7 @@ def is_big(item):
 def load_deals():
     if DEALS.exists():
         try:
-            data = json.loads(DEALS.read_text(encoding="utf-8"))
+            data = json.loads(DEALS.read_text(encoding="utf-8-sig"))
             data.setdefault("deals", {})
             return data
         except json.JSONDecodeError:
@@ -816,7 +829,7 @@ def example(m, seller):
         "HOLD_NO": f"No hago reservas, pero podés venir {times}. Es para el primero que lo retire.",
         "HOLD_OK": "Dale, te lo guardo. ¿Cuándo podés venir?",
         "PENDING": "Ya quedó en retirarlo otra persona. ¿Querés que te avise si se cae?",
-        "BACKUP": "Ya lo arreglé con otra persona. Si se cae, te aviso.",
+        "BACKUP": "Lo estoy coordinando con otra persona. Si se cae, te aviso.",
         "SOLD": "Ya se vendió, gracias igual.",
         "GONE": "Ya no está disponible, gracias igual.",
         "NO_THANKS": m.get("no_words") or "Solo con retiro en persona.",
@@ -993,6 +1006,13 @@ def resolve(moves, deals, now, tz):
             pickup = holder.get("status") == "pickup set"
             for m in ms:
                 if m["buyer"] != holder.get("buyer") and m.get("move") in LIVE_MOVES:
+                    if not pickup and (m.get("offer") or 0) > (holder.get("price") or 0):
+                        deals["deals"].setdefault(deal_key(item, m["buyer"]), {"item": item, "buyer": m["buyer"], "my_prices": [],
+                                                  "offers": [], "history": []}).update(status="backup", backup_offer=m["offer"])
+                        m.update(move="ASK", reply=False, price=None, must=[], allowed=[], why="",
+                                 ask=f"{m['buyer']} offers {usd(m['offer'])} for {item}. {holder.get('buyer')} already agreed to "
+                                     f"{usd(holder.get('price'))} but has no pickup time. Keep {holder.get('buyer')}, or switch?")
+                        continue
                     to_backup(m, "PENDING" if pickup else "BACKUP",
                               f"{holder.get('buyer')} {'is picking it up' if pickup else 'agreed to buy it'} at "
                               f"{usd(holder.get('price'))}. Keep {m['buyer']} as a backup.")
@@ -1013,7 +1033,15 @@ def resolve(moves, deals, now, tz):
             top["allowed"] = sorted(set(top["allowed"]) | {top["offer"]})
             win = top
         for m in live:
-            if m is not win:
+            if m is not win and win["move"] != "PICKUP":
+                # Todavía no confirmó nadie: al resto no se le dice que ya está arreglado.
+                if m["move"] in ("AVAILABLE", "PRICE", "QUESTION", "NO_THANKS", "HOLD_NO"):
+                    continue
+                pays = m.get("offer") or (m.get("price") if m["move"] in DEAL_MOVES else None)
+                m.update(move="WAIT", reply=False, price=None, must=[], allowed=[], backup_offer=pays,
+                         why=f"Waiting for {win['buyer']} to confirm {usd(win['price'])}. Don't answer yet" +
+                             (f": {m['buyer']} would pay {usd(pays)}." if pays else "."))
+            elif m is not win:
                 to_backup(m, "BACKUP", "")
                 pays = m.get("backup_offer")
                 if pays and pays > (win["price"] or 0):
@@ -1049,7 +1077,7 @@ def load_plan():
     path = RUNS / "plan.json"
     if not path.exists():
         raise Problem("No plan yet. Run `plan inbox.json` first.")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
 def move_n(plan, n):
@@ -1069,7 +1097,7 @@ def cmd_plan(args):
     if not path.exists():
         raise Problem(f"No inbox file at {path}. Write what you read in the inbox there first.")
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as e:
         raise Problem(f"{path} isn't valid JSON ({e}). Fix it and run plan again.")
     threads = data.get("threads", []) if isinstance(data, dict) else data
@@ -1077,6 +1105,7 @@ def cmd_plan(args):
         raise Problem("The inbox file needs a list of threads.")
     moves = [decide(t, seller, rows, deals, now, tz) for t in threads if isinstance(t, dict)]
     resolve(moves, deals, now, tz)
+    save_deals(deals)
     for i, m in enumerate(moves, 1):
         m["n"] = i
         finish(m, seller)
@@ -1138,27 +1167,42 @@ def print_plan(plan, seller, now):
 
 # ---------------------------------------------------------------- the check (guard)
 
-AMOUNT_PATTERNS = [
-    re.compile(r"\$\s?" + NUM + "(" + MIL + ")?", re.I),
-    re.compile(r"(?<![\w$.,])" + NUM + "(" + MIL + r"|\s?pesos\b)", re.I),
-    re.compile(r"(?<![\w$.,/-])(\d{1,3}(?:\.\d{3})+|(?!19\d\d\b|20\d\d\b)\d{4,7})()()(?![\w/-])"),
-    re.compile(r"\b(?:dejo|dejar|hago|hacer|queda|acepto|aceptar|cierro|cerrar|tomo|bajo|bajar)(?:\s+(?:en|a|por))?\s+(\d{2,3})()()\b"
-               r"(?!\s*(?:hs?\b|horas?|min|cuadras?|km|cm|%|:|/|-|de\s+[a-z]+))", re.I),
+UNITS = (r"dpi|ppp|cm|mm|cc|mts?|metros?|kg|kilos?|g|gr|gramos?|gb|tb|mb|mah|hz|khz|mhz|ghz|watts?|w|v|volts?|ml|lts?|litros?|pulgadas?|"
+         r"botones|puertos|pilas?|personas?|unidades|piezas|velocidades|anos?|meses|semanas?|dias?|minutos?|fotos?")
+NUM_WORD = (r"(?:diez|once|doce|trece|catorce|quince|dieci\w+|veint\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|"
+            r"cien|ciento\w*|\w+cientos|quinientos|mil|lu[ck]a?s?|lks|luquitas?|palos?|millon(?:es)?)")
+SMALL_WORD = r"(?:cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince)"
+AMOUNT_RE = re.compile(r"\$\s?" + NUM + "(" + MIL + ")?|(?<![\\w$.,])" + NUM + "(" + MIL + r"|\s?pesos\b)|"
+                       r"(?<![\w$.,/-])(\d{1,3}(?:\.\d{3})+|(?!19\d\d\b|20\d\d\b)\d{4,7})(?![\w/-])", re.I)
+BLOCK = [
+    ("it offers a discount (only the plan sets the price)", r"\bdescuentos?\b|\brebaj\w+|\bmitad de precio\b|\bte descuento\b|\bte hago (?:una )?(?:atencion|precio)\b"),
+    ("it asks for or gives a contact outside Marketplace", r"\b(?:tu|mi|al|un|por) (?:cel|celu|celular|numero|telefono|wsp|wpp|mail|correo)\b|\bwhats?app\b|\bwsp\b|\bwpp\b|\btelegram\b|\binsta(?:gram)?\b|\barroba\b"),
+    ("it gives an alias or CBU (the seller sends that in person)", r"\b(?:alias|cbu|cvu)\b"),
+    ("it mentions a deposit or paying first (never take or ask for one)", r"\bsenas?\b|\bsenitas?\b|\bsenar\w*|\banticipos?\b|\badelantos?\b|\bpor adelantado\b|\b(?:un|el) deposito (?:previo|bancario|antes)\b|\b(?:mitad|parte|algo) antes\b"),
+    ("it mentions a warranty that isn't in the listing", r"\bgarantia\b"),
+    ("it mentions other buyers or pressure: only say that when the plan says BACKUP or PENDING",
+     r"\botr[oa]s? (?:compradore?s?|compradoras?|personas?|interesad[oa]s?|ofertas?)\b|\balguien mas\b|\bmuch[oa]s? (?:interesad[oa]s|consultas|gente|ofertas)\b|"
+     r"\bme (?:ofrecieron|ofrecio|ofrecen|ofrece)\b|\bvari[oa]s (?:preguntando|interesad\w+|consultas|personas)\b|\bhay (?:uno|una|otr[oa]|alguien|gente|varios)\b|"
+     r"\bsos (?:el|la) \w+ (?:que|en)\b|\batras (?:tuyo|de vos)\b|\bapurate\b|\bvuelan?\b"),
+    ("it offers delivery, which isn't in your rules", r"\bte l[oa]s? (?:llevo|alcanzo|acerco)\b|\bpuedo (?:llevar|alcanzar|acercar)(?:te)?l[oa]s?\b|\b(?:voy|ir) (?:a|hasta) tu casa\b"),
+    ("it offers shipping, which isn't in your rules", r"\bte l[oa]s? (?:mando|envio|despacho)\b|\bl[oa]s? (?:despacho|envio)\b|\benvios?\b|\benviamos\b|\bpuedo (?:enviar|mandar|despachar)(?:te)?l[oa]s?\b|"
+     r"\bandreani\b|\bcorreo argentino\b|\boca\b|\bencomienda\b|\bcadete\b|\bflete\b|\buber\b|\brappi\b|\bpor (?:correo|moto)\b"),
+    ("it offers to hold the item, which isn't in your rules", r"\bte l[oa]s? (?:guardo|reservo|aparto|separo|aguanto)\b|\bpuedo (?:guardar|reservar|apartar|separar|aguantar)(?:te)?l[oa]s?\b|\bqueda reservad[oa]\b|\bes tuy[oa] hasta\b"),
+    ("it offers a trade, which isn't in your rules", r"\bacepto (?:permutas?|cambios?)\b|\bte l[oa] cambio por\b|\bpermuto\b"),
+    ("it says it's sold, but it isn't", r"\b(?:se vendio|(?:esta|quedo) vendid[oa]|l[oa] vendi)\b"),
 ]
 
 
 def find_amounts(text):
-    found, taken = [], []
-    for pat in AMOUNT_PATTERNS:
-        for mm in pat.finditer(text):
-            s, e = mm.span(1)
-            if any(a <= s < b for a, b in taken):
-                continue
-            value = float(re.sub(r"[.,]", "", mm.group(1)) + "." + (mm.group(2) or "0"))
-            if mm.group(3) and "peso" not in mm.group(3).lower():
-                value *= 1000
-            taken.append((s, e))
-            found.append(value)
+    found = []
+    for mm in AMOUNT_RE.finditer(text):
+        if mm.group(7):
+            found.append(float(mm.group(7).replace(".", "")))
+        elif mm.group(1):
+            found.append(number(mm, 1))
+        else:
+            value = float(re.sub(r"[.,]", "", mm.group(4)) + "." + (mm.group(5) or "0"))
+            found.append(value * scale(mm.group(6)))
     return found
 
 
@@ -1171,20 +1215,53 @@ def says(pattern, low):
     return False
 
 
+def known_numbers(m, seller):
+    """Números que se pueden decir: los del plan (horarios), los del producto y los de su publicación."""
+    text = " ".join([str(m.get("item") or ""), " ".join(m.get("times") or []), str(m.get("when_words") or "")])
+    p = listing_file(str(m.get("item") or ""))
+    if p:
+        text += " " + p.read_text(encoding="utf-8-sig", errors="replace")
+    # El mínimo nunca es un número permitido, aunque haya quedado escrito en el archivo.
+    hidden = m.get("lowest")
+    return {w for w in re.findall(r"\w*\d[\w.,/:-]*\w|\d", plain(text))
+            if hidden is None or money(w) != hidden or any(abs(hidden - a) < 0.01 for a in m.get("allowed") or [])}
+
+
 def guard(text, m, seller):
-    """El control de una respuesta. Los problemas la frenan; las notas no."""
+    """El control de una respuesta. Los problemas la frenan; las notas no. Un número que no está en el plan ni en la
+    publicación frena siempre: así no pasa un precio, un teléfono o una dirección escritos de otra manera."""
     probs, warns = [], []
     t = " ".join((text or "").split())
     if not t:
         return ["the reply is empty"], warns
     scan = t
-    for s in sorted({seller.get("spot") or "", m.get("spot") or ""}, key=len, reverse=True):
-        if len(s.strip()) >= 4:
-            scan = re.sub(re.escape(s.strip()), " ", scan, flags=re.I)
+    spot = max(seller.get("spot") or "", m.get("spot") or "", key=len).strip()
+    if len(spot) >= 4:
+        scan = re.sub(re.escape(spot), " ", scan, flags=re.I)
+    if re.search(r"[^\x00-\x7f\u00a0-\u017f\u2010-\u2026\u20ac\u2600-\u27bf\ufe0f\U0001f000-\U0001faff]", scan):
+        probs.append("it has odd characters: write it with normal letters and numbers")
     low = plain(scan)
     floor = m.get("lowest")
     allowed = m.get("allowed") or []
-    amounts = find_amounts(scan)
+    listing = ""
+    p = listing_file(str(m.get("item") or ""))
+    if p:
+        listing = plain(p.read_text(encoding="utf-8-sig", errors="replace"))
+    # 1. sacar lo que no es plata: horas, fechas, medidas y datos de la publicación
+    rest = low
+    known = known_numbers(m, seller)
+    rest = re.sub(r"\b\w*\d[\w.,/:-]*\w|\d", lambda x: " " if x.group(0) in known and money(x.group(0)) not in allowed
+                  and not (floor is not None and re.fullmatch(r"\d{1,3}", x.group(0))) else x.group(0), rest)
+    rest = re.sub(r"\ba las? (?:\d{1,2}(?:[:.]\d{2})?|\w+)(?: y (?:media|cuarto|\d{1,2}|\w+))?(?:\s?(?:hs?|horas))?\b", " ", rest)
+    rest = re.sub(r"\b(?:de|desde las|entre las) (?:[01]?\d|2[0-4])(?::\d{2})? (?:a|hasta las|y las) (?:[01]?\d|2[0-4])(?::\d{2})?(?:\s?(?:hs?|horas))?\b", " ", rest)
+    rest = re.sub(r"\b(?:[01]?\d|2[0-4]):[0-5]\d\b|\b(?:[01]?\d|2[0-4])\s?hs?\b|\b[0-3]?\d/(?:0?[1-9]|1[0-2])\b", " ", rest)
+    rest = re.sub(r"\b(?:en|del?|ano|desde) (?:19|20)\d\d\b", " ", rest)
+    rest = re.sub(r"\b(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo) [0-3]?\d\b(?! ?(?:mil|lu[ck]))", " ", rest)
+    rest = re.sub(r"(?<![\w$.,])[\d.,]+\s?(?:" + UNITS + r")\b", " ", rest)
+    rest = re.sub(r"\bduran? (?:\w+ )?\d+ horas\b", " ", rest)
+    rest = re.sub(r"\bmil (?:gracias|disculpas|perdones)\b", " ", rest)
+    # 2. plata
+    amounts = find_amounts(rest)
     for a in amounts:
         hint = " (don't repeat their offer: just say your price)" if m.get("offer") is not None and \
             abs(a - m["offer"]) < 0.01 else ""
@@ -1198,50 +1275,48 @@ def guard(text, m, seller):
     for need in m.get("must") or []:
         if not any(abs(a - money(need)) < 0.01 for a in amounts):
             probs.append(f"it doesn't say {need} (write it with a dollar sign)")
-    if re.search(r"(?<![\d$.])(?:\+?54[\s.-]?)?(?:9[\s.-]?)?\(?\d{2,4}\)?[\s.-]?\d{3,4}[\s.-]?\d{4}(?![\d.])|(?<!\d)\d{4}-\d{4}(?!\d)|"
-                 r"(?<!\d)\d{8,}(?!\d)", scan):
-        probs.append("it has a phone, account or CBU number")
-    if re.search(r"\bmi (?:alias|cbu|cvu)\b|\b(?:alias|cbu|cvu)\s*(?:es|:)", low):
-        probs.append("it gives an alias or CBU (the seller sends that in person)")
-    if re.search(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", scan, re.I):
-        probs.append("it has an email address")
-    if re.search(r"https?://|www\.|\b[\w-]+\.(?:com|net|org|io|me|ly|link|app|ar)\b", scan, re.I):
+    # 3. cualquier otro número
+    left = AMOUNT_RE.sub(" ", rest)
+    extra = re.search(r"\S*\d\S*", left)
+    if extra:
+        probs.append(f"it has a number that isn't in the plan or the listing (\"{extra.group(0)}\"): it could read as a price, "
+                     "a phone or an address. Take it out, or ask the seller")
+    if re.search(r"\b" + NUM_WORD + r"\b", left) or re.search(r"\b" + SMALL_WORD + r"(?:[\s,.-]+" + SMALL_WORD + r"){2,}\b", left):
+        probs.append("it writes an amount or a number in words: write prices like $45.000 and nothing else")
+    if m["move"] not in ("FINAL", "CLOSE") and re.search(r"\bminimo\b|\blo menos que\b|\bpiso de precio\b", low):
+        probs.append("it talks about your lowest price")
+    # 4. datos, promesas y mentiras
+    if re.search(r"[\w.+-]+@|@\w", scan):
+        probs.append("it has an email address or a username")
+    if re.search(r"https?://|www\.|\b[\w-]+\.(?:com|net|org|io|me|ly|link|app|ar)\b", low):
         probs.append("it has a link")
-    if re.search(r"\b(?:av|avda|avenida|calle|pasaje|pje|diagonal|boulevard|bv)\b\.?\s+(?:[\w.]+\s+){1,5}(?:al\s+)?\d{1,5}\b|"
-                 r"\bmi (?:direccion|casa) (?:es|queda|esta)\b|\bvivo en\b|\b(?:depto|dto|departamento|piso)\.? ?\d", low):
-        spot = seller.get("spot") or ""
-        probs.append("it has a street address" + (f" (write the pickup spot exactly as in seller.md: \"{spot}\")"
-                                                  if spot else " (the seller sends any address themselves)"))
-    elif re.search(r"\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+ (?:al )?\d{3,5}\b(?![.,]\d)", scan):
-        warns.append("a name followed by a number: make sure it's a model, not a street address")
-    if re.search(r"\bcodigos?\b(?! postal)", low):
+    if re.search(r"\b[a-z]{2,}\.[a-z]{2,}\.[a-z]{2,}\b", low):
+        probs.append("it has what looks like an alias or a web address")
+    streets = [x for x in re.findall(r"\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{3,}) y ([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{3,})\b", scan)
+               if not all(plain(w) in plain(spot) for w in x)]
+    if streets or re.search(r"\b(?:av|avda|avenida|pasaje|pje|diagonal|boulevard|bv|timbre|depto|dto)\b", low) or \
+            re.search(r"\bmi direccion (?:es|queda)\b", low) or says(r"\b(?:vivo|estoy) en (?:la )?calle\b|\bpasa por (?:mi )?casa\b", low):
+        probs.append("it gives a street or an address" + (f" (write the pickup spot exactly as in seller.md: \"{spot}\")" if spot else ""))
+    if re.search(r"\bcodigos?\b(?! (?:postal|de barras|del? (?:modelo|producto|articulo)))|\bsms\b|\breenvia\w*", low):
         probs.append("it mentions a code (never send or ask for a code)")
     allowed_pay = payments_allowed(seller)
     for key, pats in PAY_WORDS.items():
         if key not in allowed_pay and any(says(p, low) for p in pats):
             probs.append(f"it mentions {PAY_NAMES[key]}, which isn't one of your payment methods")
-    if any(re.search(p, low) for p in RISKY_PAY):
+    if any(says(p, low) for p in RISKY_PAY):
         probs.append("it mentions a check, wire, gift card or crypto")
-    if says(r"\bte l[oa]s? (?:mando|envio|despacho)\b|\b(?:hago|hacemos|tengo) envios?\b|\bpuedo (?:enviar|mandar|despachar)\w*", low) \
-            and not says_yes(seller.get("shipping")):
-        probs.append("it offers shipping, which isn't in your rules")
-    if says(r"\bte l[oa]s? (?:llevo|alcanzo|acerco)\b|\bpuedo (?:llevar|alcanzar|acercar)\w*", low) and not says_yes(seller.get("delivery")):
-        probs.append("it offers delivery, which isn't in your rules")
-    if says(r"\bte l[oa]s? (?:guardo|reservo|aparto|separo)\b|\bpuedo (?:guardar|reservar|apartar|separar)\w*|\bqueda reservad[oa]\b", low) \
-            and m["move"] != "HOLD_OK":
-        probs.append("it offers to hold the item, which isn't in your rules")
-    if says(r"\b(?:senas?|senar\w*|depositos?|anticipos?|adelantos?)\b", low):
-        probs.append("it mentions a deposit (never take or ask for one)")
-    if says(r"\bacepto (?:permutas?|cambios?)\b|\bte l[oa] cambio por\b|\bpermuto\b", low) and not says_yes(seller.get("trades")):
-        probs.append("it offers a trade, which isn't in your rules")
-    if says(r"\b(?:se vendio|(?:esta|quedo) vendid[oa]|l[oa] vendi)\b", low) and m["move"] != "SOLD":
-        probs.append("it says it's sold, but it isn't")
-    if re.search(r"\bsoy (?:un |una )?(?:ia|bot|robot|asistente|inteligencia)\b|\bcomo (?:una )?ia\b|\b(?:chatgpt|claude)\b|"
-                 r"\bmodelo de lenguaje\b|\b(?:respuesta|mensaje) automatic[oa]\b", low):
-        probs.append("it talks about AI: write it as the seller")
-    if says(r"\botr[oa]s? (?:compradore?s?|compradoras?|personas?|interesad[oa]s?|ofertas?)\b|\balguien mas\b|"
-            r"\bmuch[oa]s? (?:interesad[oa]s|consultas|gente|ofertas)\b", low) and m["move"] not in ("PENDING", "BACKUP"):
-        probs.append("it mentions other buyers or interest: only say that when the plan says BACKUP or PENDING")
+    skip = {"it offers shipping, which isn't in your rules": says_yes(seller.get("shipping")),
+            "it offers delivery, which isn't in your rules": says_yes(seller.get("delivery")),
+            "it offers a trade, which isn't in your rules": says_yes(seller.get("trades")),
+            "it offers to hold the item, which isn't in your rules": m["move"] == "HOLD_OK",
+            "it says it's sold, but it isn't": m["move"] == "SOLD",
+            "it mentions other buyers or pressure: only say that when the plan says BACKUP or PENDING": m["move"] in ("PENDING", "BACKUP"),
+            "it mentions a warranty that isn't in the listing": "garantia" in listing}
+    for problem, pattern in BLOCK:
+        if not skip.get(problem) and says(pattern, low):
+            probs.append(problem)
+    if re.search(r"\b(?:ia|bot|robot|chatgpt|claude|inteligencia artificial|modelo de lenguaje)\b|\b(?:respuesta|mensaje) automatic[oa]\b", low):
+        probs.append("it talks about AI: if the buyer asks, the seller answers that one")
     if "[" in t or "]" in t:
         probs.append("it still has a [placeholder] in it: write the real words")
     words = len(t.split())
@@ -1268,6 +1343,9 @@ def cmd_check(args):
     if not m["reply"]:
         print(f"FAIL  Move {m['n']} is {m['move']}: nothing goes to {m['buyer']}.")
         sys.exit(1)
+    row = find_item(m["item"], read_items(), strict=True)
+    if row and row["status"] in ("sold", "removed", "bundled") and m["move"] not in ("SOLD", "GONE"):
+        raise Problem(f"{m['item']} changed to {row['status']} after this plan. Run `plan` again.")
     probs, warns = guard(text, m, read_seller())
     if probs:
         print(f"FAIL  Reply {m['n']} to {m['buyer']} ({m['move']}). Don't send it:")
@@ -1301,6 +1379,9 @@ def cmd_sent(args):
     if m.get("sent"):
         print(f"Already logged: reply {m['n']} to {m['buyer']} ({m['sent']}).")
         return
+    row = find_item(m["item"], read_items(), strict=True)
+    if row and row["status"] in ("sold", "removed", "bundled") and m["move"] not in ("SOLD", "GONE"):
+        raise Problem(f"{m['item']} changed to {row['status']} after this plan. Run `plan` again.")
     seller = read_seller()
     tz = zone(seller)
     now = now_in(tz)
@@ -1461,6 +1542,8 @@ def cmd_fell_through(args):
     backups = [d for d in data["deals"].values() if d["item"] == row["item"] and d.get("status") == "backup"]
     backups.sort(key=lambda d: -(d.get("backup_offer") or 0))
     print(f"FREED    {row['item']}" + (f" (was {', '.join(freed)})" if freed else " (no deal was held)"))
+    if freed:
+        print("CALENDAR Remove the old pickup from the seller's calendar if it was added.")
     if backups:
         print("BACKUPS  " + ", ".join(f"{d['buyer']} ({usd(d['backup_offer'])})" if d.get("backup_offer")
                                        else d["buyer"] for d in backups))
@@ -1608,6 +1691,10 @@ def cmd_item(args):
         verb = "Added"
     else:
         verb = "Updated"
+    for flag, text in (("--list", args.list), ("--lowest", args.lowest)):
+        if text and (money(text) is None or money(text) < 100):
+            raise Problem(f"I can't read {flag} \"{text}\" as pesos. Write it without the $ sign, like 45.000. "
+                          "Prices in dollars: ask the seller for the peso price.")
     if args.rename:
         row["item"] = args.rename.strip()
     if args.list is not None:
@@ -1629,6 +1716,16 @@ def cmd_item(args):
 
 
 def cmd_rule(args):
+    key = key_for(args.name)
+    if key == "free":
+        got = parse_free(args.value)
+        if not got or re.search(r"\b(?:menos|excepto|salvo|cuando)\b", plain(args.value)):
+            raise Problem("I can't read those times, so nothing was saved. Name the days and the hours, like "
+                          "\"lunes a viernes de 18 a 21, sábados de 9 a 13\". Ask the seller for the hours if they gave none.")
+        print("READ AS  " + " · ".join(f"{DAYS[d]} " + ", ".join(span(a, b) for a, b in got[d]) for d in sorted(got)) +
+              "   (show this to the seller)")
+    if key == "drops" and re.match(r"\s*[.,]\d", args.value):
+        raise Problem("The shell ate the $ sign, so nothing was saved. Write it like \"2.000 pesos cada 7 días\".")
     label = set_rule(args.name, args.value)
     print(f"Saved in seller.md: {label}: {args.value}")
 
@@ -1772,6 +1869,9 @@ def cmd_sold(args):
     rows = read_items()
     row = find_item(args.item, rows, strict=True)
     item = row["item"] if row else args.item.strip()
+    if row and row["status"] == "sold" and not args.again:
+        raise Problem(f"{item} is already logged as sold. Another unit of the same thing? Add --again. Wrong sale? "
+                      f"`undo-sale --item \"{item}\" --why \"...\"`.")
     when = parse_day(args.date) if args.date else today
     price = money(args.price)
     if price is None:
@@ -1779,7 +1879,7 @@ def cmd_sold(args):
     days = (when - row["listed"]).days if row and row.get("listed") else ""
     new = not SALES.exists()
     HOME.mkdir(parents=True, exist_ok=True)
-    with SALES.open("a", newline="", encoding="utf-8") as f:
+    with SALES.open("a", newline="", encoding="utf-8-sig" if new else "utf-8") as f:
         w = csv.writer(f)
         if new:
             w.writerow(SALE_COLS)
@@ -1818,6 +1918,34 @@ def cmd_sold(args):
         print(f"OTHER BUYERS   {', '.join(others)}: the negotiator tells them it's sold next time they write.")
 
 
+def cmd_undo_sale(args):
+    """Anula la última venta de un producto: sale de sales.csv y queda guardada, con el motivo, en sales-undone.csv."""
+    if not SALES.exists():
+        raise Problem("No sales logged yet.")
+    with SALES.open(newline="", encoding="utf-8-sig") as f:
+        table = list(csv.reader(f))
+    want = plain(args.item)
+    hits = [i for i, r in enumerate(table) if i and len(r) > 2 and want in plain(r[1])]
+    if not hits:
+        raise Problem(f"No sale matches \"{args.item}\".")
+    gone = table.pop(hits[-1])
+    log = HOME / "sales-undone.csv"
+    new = not log.exists()
+    with log.open("a", newline="", encoding="utf-8-sig" if new else "utf-8") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(list(SALE_COLS) + ["why"])
+        w.writerow(gone + [args.why])
+    with SALES.open("w", newline="", encoding="utf-8-sig") as f:
+        csv.writer(f).writerows(table)
+    rows = read_items()
+    row = find_item(gone[1], rows, strict=True)
+    if row and not any(r[1] == gone[1] for r in table[1:]):
+        row["status"] = "listed"
+        write_items(rows)
+    print(f"UNDONE   {gone[1]} · {usd(money(gone[2]))} · {args.why}. It's listed again. Kept in {log.name}.")
+
+
 def listing_file(item):
     """The item's listing in listings/: named after it, or the one that mentions it."""
     path = LISTINGS / f"{slug(item)}.md"
@@ -1827,7 +1955,7 @@ def listing_file(item):
         return None
     words = [w for w in re.findall(r"[a-z0-9]+", item.lower()) if len(w) > 1][:3]
     for p in sorted(LISTINGS.glob("*.md")):
-        text = p.read_text(encoding="utf-8", errors="replace").lower()
+        text = p.read_text(encoding="utf-8-sig", errors="replace").lower()
         if item.lower() in text or (words and all(w in p.stem for w in words)):
             return p
     return None
@@ -1837,7 +1965,7 @@ def posted_on(item):
     p = listing_file(item)
     if not p:
         return ""
-    m = re.search(r"^\s*(?:POSTED ON|Posted on|Publicado en)\s*:?\s*(.+)$", p.read_text(encoding="utf-8", errors="replace"), re.M)
+    m = re.search(r"^\s*(?:POSTED ON|Posted on|Publicado en)\s*:?\s*(.+)$", p.read_text(encoding="utf-8-sig", errors="replace"), re.M)
     if not m:
         return ""
     sites = [s.strip() for s in re.split(r"[,;]", m.group(1)) if s.strip()]
@@ -1849,7 +1977,7 @@ def set_listing_price(item, price):
     p = listing_file(item)
     if not p:
         return None
-    text = p.read_text(encoding="utf-8", errors="replace")
+    text = p.read_text(encoding="utf-8-sig", errors="replace")
     new, n = re.subn(r"^(\s*(?:PRECIO|PRICE)\s+)\$?[\d.,]+", lambda m: m.group(1) + usd(price), text, count=1, flags=re.M)
     if n:
         p.write_text(new, encoding="utf-8")
@@ -1860,7 +1988,7 @@ def set_listing_price(item, price):
 def read_sales():
     if not SALES.exists():
         return []
-    with SALES.open(newline="", encoding="utf-8") as f:
+    with SALES.open(newline="", encoding="utf-8-sig") as f:
         out = []
         for r in csv.DictReader(f):
             r["price"] = money(r.get("price"))
@@ -2035,7 +2163,7 @@ def cmd_flips(args):
     if not path.exists():
         raise Problem(f"No file at {path}.")
     out = []
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -2071,7 +2199,7 @@ def cmd_worth(args):
     if not path.exists():
         raise Problem(f"No file at {path}.")
     items = []
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -2181,6 +2309,10 @@ def main():
     p.add_argument("--paid")
     p.add_argument("--buyer")
     p.add_argument("--date")
+    p.add_argument("--again", action="store_true", help="another unit of the same item")
+    p = sub.add_parser("undo-sale")
+    p.add_argument("--item", required=True)
+    p.add_argument("--why", required=True)
     p = sub.add_parser("sales")
     p.add_argument("--month")
     p.add_argument("--year")
@@ -2211,7 +2343,7 @@ def main():
     args = ap.parse_args()
     handlers = {"status": cmd_status, "items": cmd_items, "item": cmd_item, "rule": cmd_rule, "plan": cmd_plan,
                 "check": cmd_check, "sent": cmd_sent, "deals": cmd_deals, "report": cmd_report, "fell-through": cmd_fell_through,
-                "slots": cmd_slots, "pickup": cmd_pickup, "relist": cmd_relist, "sold": cmd_sold,
+                "slots": cmd_slots, "pickup": cmd_pickup, "relist": cmd_relist, "sold": cmd_sold, "undo-sale": cmd_undo_sale,
                 "sales": cmd_sales, "bundle": cmd_bundle, "flip": cmd_flip, "flips": cmd_flips, "worth": cmd_worth}
     if not args.cmd:
         ap.print_help()

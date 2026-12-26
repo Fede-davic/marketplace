@@ -23,14 +23,19 @@ import unicodedata
 from datetime import date, datetime
 
 NUM = r"(\d{1,3}(?:[.,]\d{3})+(?!\d)|\d+)(?:[.,](\d{1,2})(?!\d))?"
-MIL = r"\s?(?:mil|k|lucas?)\b"
+MIL = r"\s?(?:mil|milo|k|lks|lu[ck]a?s?|luquitas?|millon(?:es)?|palos?)\b"
 PRICE_RE = re.compile(r"\$?\s?" + NUM + "(" + MIL + ")?", re.I)
+
+
+def scale(word):
+    word = (word or "").strip().lower()
+    return 1 if not word or word.startswith("peso") else 1000000 if word.startswith(("millon", "palo")) else 1000
 
 
 def number(m, i=1):
     """45.000 · 45,000 · 45000 · 1.250.000,50 · 45 mil · 45k -> float"""
     value = float(re.sub(r"[.,]", "", m.group(i)) + "." + (m.group(i + 1) or "0"))
-    return value * 1000 if m.group(i + 2) else value
+    return value * scale(m.group(i + 2))
 
 
 def plain(text):

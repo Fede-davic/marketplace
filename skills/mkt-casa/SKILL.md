@@ -5,7 +5,7 @@ description: "Mira fotos de un cuarto, un placard o un garage y dice qué se pue
 
 # Qué vender
 
-**Herramienta:** `python -I "${CLAUDE_SKILL_DIR}/../mkt-mensajes/market.py"` (abajo, `market.py`). Si `${CLAUDE_SKILL_DIR}` no viene completo, la carpeta es `~/.claude/skills/mkt-mensajes/`. Si `python` no existe, probá `python3` o `py`. Sus paneles salen en inglés: a la persona le contás el resultado en castellano, corto y sin nombres de comandos.
+**Herramienta:** `python -I "${CLAUDE_SKILL_DIR}/../mkt-mensajes/market.py"` (abajo, `market.py`). Si `${CLAUDE_SKILL_DIR}` no viene completo, usá `"$HOME/.claude/skills/mkt-mensajes/market.py"` (con `$HOME`, no con `~`). Si `python` no existe, probá `python3` o `py`. Sus paneles salen en inglés: a la persona le contás el resultado en castellano, corto y sin nombres de comandos.
 
 1. Mirá cada foto y listá solo lo que se ve claro. Marca y modelo si se leen; si no, «parece un…».
 2. Poné un rango de precio usado en pesos solo si lo buscaste hoy (Marketplace vendidos, ver `mkt-precio`). De memoria no: los precios en Argentina cambian rápido. Buscá los que parecen valer más, hasta 8, y dejá vacío el resto.

@@ -50,7 +50,7 @@ $d = Join-Path $env:TEMP ("mkt-" + [guid]::NewGuid()); New-Item -ItemType Direct
 |---|---|
 | `mkt-publicar` | Arma la publicación entera de Facebook Marketplace desde una foto (título, precio, categoría, estado, descripción), dice cuándo subirla y, con el sí de la persona, la carga y la publica con Chrome. |
 | `mkt-precio` | Busca a cuánto se vendió de verdad el mismo producto en la zona, no a cuánto lo publican, y da el precio para publicar y el mínimo. |
-| `mkt-fotos` | Convierte la foto sacada en casa en una foto de producto con fondo de estudio, gratis y en la propia compu, sin tocar el producto. |
+| `mkt-fotos` | Convierte la foto sacada en casa en una foto de producto con fondo y luz de estudio, gratis y en la propia compu. |
 | `mkt-mensajes` | El vendedor. Lee cada chat de Facebook Marketplace con Claude in Chrome y lo atiende: contesta si sigue disponible, frena las ofertas bajas, defiende el precio, elige al que más ofrece y coordina la entrega. Nunca baja del mínimo que fijó la persona. |
 | `mkt-negociar` | Contesta UNA oferta pegada en el chat o en una captura y defiende el precio sin decir el mínimo. |
 | `mkt-preguntas` | Contesta todos los «¿Sigue disponible?» de Marketplace con el precio y los próximos horarios. Deja las ofertas para mkt-mensajes. |
@@ -64,8 +64,8 @@ $d = Join-Path $env:TEMP ("mkt-" + [guid]::NewGuid()); New-Item -ItemType Direct
 
 ## Qué tenés que saber
 
-- Un control revisa cada respuesta antes de mandarla: si baja de tu mínimo, da un teléfono, una dirección o un código, o promete algo que no dijiste, no sale.
-- El primer día pedile que te muestre las respuestas antes de mandarlas.
+- Un control revisa cada respuesta antes de mandarla: si baja de tu mínimo, da un teléfono, una dirección o un código, o promete algo que no dijiste, no sale. Ningún control es perfecto.
+- Al principio pedile que te muestre las respuestas antes de mandarlas.
 - La sesión de Facebook la abrís vos. No le des tu contraseña a nadie, tampoco a Claude.
 - Los precios «vendidos» son el último precio publicado antes de venderse; el que se cobró puede ser menor.
 - Tus productos y ventas quedan en tu compu, en `~/.claude/marketplace/`. Lo que Claude lee para ayudarte pasa por tu cuenta de Claude, como en cualquier chat.

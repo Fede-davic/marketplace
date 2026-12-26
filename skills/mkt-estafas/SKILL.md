@@ -5,7 +5,7 @@ description: "Revisa si un comprador es una estafa y dice qué hacer. Usar con �
 
 # Estafas
 
-Una sola señal alcanza para frenar: pide un código que llegó al celular · manda un link para «cobrar» · dice que ya pagó y no se ve en la cuenta · «te mandé de más, devolveme la diferencia» · ofrece más de lo que se pide sin haberlo visto · manda un flete o a otro a retirar y pide vuelto · quiere pasar a otro chat y pide datos · pide que le paguen algo primero.
+Una sola señal alcanza para frenar: pide un código que llegó al celular · manda un link para «cobrar» · dice que ya pagó y no se ve en la cuenta · «te mandé de más, devolveme la diferencia» · ofrece bastante más de lo que se pide sin haberlo visto · manda un flete o a otro a retirar y pide vuelto · quiere pasar a otro chat y pide datos · pide que le paguen algo primero.
 
 1. Decí en una línea qué señal viste. Si no viste ninguna, decí eso; nunca que es seguro.
 2. No pasar códigos ni datos, no abrir el link, mirar la plata en la propia app.
