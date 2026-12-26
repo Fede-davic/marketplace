@@ -246,7 +246,9 @@ def parse_free(spec):
             carry += days
             continue
         days, carry = carry + days, []
-        for d in days or list(range(7)):
+        days = days or last or list(range(7))
+        last = days
+        for d in days:
             hours = (window[0] // 60, min(24, -(-window[1] // 60)))
             if hours not in out.setdefault(d, []):
                 out[d].append(hours)

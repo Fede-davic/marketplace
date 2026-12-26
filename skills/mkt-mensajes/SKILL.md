@@ -1,11 +1,13 @@
 ---
 name: mkt-mensajes
-description: "El vendedor. Lee cada chat de Facebook Marketplace con Claude in Chrome y lo atiende: contesta si sigue disponible, frena las ofertas bajas, defiende el precio, elige al que más ofrece y coordina la entrega. Nunca baja del mínimo que fijó la persona. Usar con «entrá a mis mensajes en Marketplace», «negociá con cada comprador», «contestá a los compradores», «coordiná con el que más ofrezca»."
+description: "Contesta a los compradores de Facebook Marketplace y negocia. Usar SIEMPRE que haya mensajes de compradores, en la bandeja (con Claude in Chrome), pegados en el chat o en captura: «entrá a mis mensajes en Marketplace», «contestá a mis compradores», «negociá con cada comprador», «coordiná con el que más ofrezca». Trae el control que frena respuestas abajo del mínimo; sin él no se manda ni se entrega ninguna."
 ---
 
 # Mensajes
 
 La cuenta y el control los hace la herramienta, no vos: así ninguna respuesta sale abajo del mínimo ni con algo que no va.
+
+**Orden obligatorio, también con chats pegados:** `status` → `inbox.json` → `plan` → escribir → `check`. No escribas respuestas de memoria ni con `[PRECIO]`: el precio y el mínimo ya están en `status`, y si faltan se preguntan antes.
 
 **Herramienta:** `python -I "${CLAUDE_SKILL_DIR}/../mkt-mensajes/market.py"` (abajo, `market.py`). Si `${CLAUDE_SKILL_DIR}` no viene completo, usá `"$HOME/.claude/skills/mkt-mensajes/market.py"` (con `$HOME`, no con `~`). Si `python` no existe, probá `python3` o `py`. Sus paneles salen en inglés: a la persona le contás el resultado en castellano, corto y sin nombres de comandos.
 
@@ -83,7 +85,7 @@ Usá el Chrome de la persona (herramientas `mcp__claude-in-chrome__*`, con ToolS
 | STOP | Estafa: no se contesta |
 | WAIT, NO_REPLY | Nada para mandar. Con varias ofertas, WAIT es esperar a que confirme el que más ofrece |
 
-1. **Escribila** en castellano rioplatense, como escribe la persona, menos de 40 palabras, con el precio entero (`$45.000`, nunca «45») y los horarios del plan. Un motivo verdadero de la publicación si hay; si no hay, sin motivo. Una pregunta se contesta solo con lo que dice la publicación. Si preguntan si es un bot, no lo niegues: que conteste la persona.
+1. **Escribila** en castellano rioplatense, con tildes y signos de pregunta completos, como escribe la persona, menos de 40 palabras, con el precio entero (`$45.000`, nunca «45») y los horarios del plan. Un motivo verdadero de la publicación si hay; si no hay, sin motivo. Una pregunta se contesta solo con lo que dice la publicación. Si preguntan si es un bot, no lo niegues: que conteste la persona.
 2. **Controlala** con `check N`. Si da FAIL, arreglá lo que dice. Frena todo número que no sea del plan o de la publicación. Dos veces FAIL: no se manda, va a la lista de la persona. El control ayuda, pero la que mira sos vos: si algo no te cierra, no lo mandes aunque dé PASS.
 3. **Mandala** solo con el automático prendido o con su sí. Antes de escribir, mirá que el nombre del chat sea el del plan. Una por vez, con unos segundos entre una y otra. Mirá que haya salido y recién ahí `sent N`.
 4. En un PICKUP, `sent` arma el recordatorio para el calendario. Si es en la casa, la dirección la manda la persona.

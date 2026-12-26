@@ -1,6 +1,6 @@
 ---
 name: mkt-negociar
-description: "Contesta UNA oferta pegada en el chat o en una captura y defiende el precio sin decir el mínimo. Usar con «me ofrece X», «¿último precio?», «te doy la mitad», «¿qué le contesto?»."
+description: "Contesta UNA oferta de un comprador y defiende el precio sin decir el mínimo. Usar con «me ofrece X», «¿último precio?», «te doy la mitad», «¿qué le contesto?». Para varios compradores, mkt-mensajes."
 ---
 
 # Negociar un chat

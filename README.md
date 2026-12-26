@@ -51,8 +51,8 @@ $d = Join-Path $env:TEMP ("mkt-" + [guid]::NewGuid()); New-Item -ItemType Direct
 | `mkt-publicar` | Arma la publicación entera de Facebook Marketplace desde una foto (título, precio, categoría, estado, descripción), dice cuándo subirla y, con el sí de la persona, la carga y la publica con Chrome. |
 | `mkt-precio` | Busca a cuánto se vendió de verdad el mismo producto en la zona, no a cuánto lo publican, y da el precio para publicar y el mínimo. |
 | `mkt-fotos` | Convierte la foto sacada en casa en una foto de producto con fondo y luz de estudio, gratis y en la propia compu. |
-| `mkt-mensajes` | El vendedor. Lee cada chat de Facebook Marketplace con Claude in Chrome y lo atiende: contesta si sigue disponible, frena las ofertas bajas, defiende el precio, elige al que más ofrece y coordina la entrega. Nunca baja del mínimo que fijó la persona. |
-| `mkt-negociar` | Contesta UNA oferta pegada en el chat o en una captura y defiende el precio sin decir el mínimo. |
+| `mkt-mensajes` | Contesta a los compradores de Facebook Marketplace y negocia. |
+| `mkt-negociar` | Contesta UNA oferta de un comprador y defiende el precio sin decir el mínimo. |
 | `mkt-preguntas` | Contesta todos los «¿Sigue disponible?» de Marketplace con el precio y los próximos horarios. Deja las ofertas para mkt-mensajes. |
 | `mkt-ofertas` | Compara todas las ofertas por un producto y dice a quién venderle. |
 | `mkt-entrega` | Acuerda día, hora y lugar con el comprador, lo confirma y arma el recordatorio para el calendario. |
