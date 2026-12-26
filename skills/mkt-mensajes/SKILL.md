@@ -30,7 +30,7 @@ Corré `status`. Pedí todo lo que falta en UN mensaje, con un ejemplo de respue
 - **El mínimo de cada producto.** Es secreto: nunca va en una publicación ni en un mensaje. Si no hay productos cargados, leelos en `https://www.facebook.com/marketplace/you/selling` y preguntá solo el mínimo. Mínimo igual al precio = no se baja.
 - **Dónde se entrega** (un lugar público) y **qué días y horas puede**.
 - **Cómo cobra** (efectivo, transferencia, Mercado Pago) y **si reserva**.
-- **Si contestás solo o le mostrás antes cada respuesta.** Si ya pidió «negociá con cada comprador», eso es un sí: prendelo y avisalo en una línea («Contesto solo dentro de tus reglas. Decime “pará” cuando quieras»).
+- **Si contestás solo o le mostrás antes cada respuesta.** Si ya pidió «negociá con cada comprador» y no dijo que quiere ver las respuestas antes, eso es un sí: prendelo y avisalo en una línea («Contesto solo dentro de tus reglas. Decime “pará” cuando quieras»).
 
 ```bash
 market.py item "Mouse Logitech G305" --list 47.000 --lowest 40.000 --status listed --listed 2026-12-20
